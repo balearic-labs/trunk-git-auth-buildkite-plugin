@@ -33,7 +33,7 @@ Use only supported Buildkite agents with plugin hooks and native `checkout.skip`
 
 Configure the Buildkite pipeline's normal **Repository** setting to the intended
 Trunk Git HTTPS remote, for example
-`https://api.trunk.dev/v1/git/<org>/<repo>.git`. The plugin reads Buildkite's
+`https://api.stam.dev/v1/git/<org>/<repo>.git`. The plugin reads Buildkite's
 existing `BUILDKITE_REPO` and **does not choose, rewrite or validate the
 customer's intended repository**. Do not hardcode a second remote in job YAML.
 The plugin also does not configure Trunk's BYO Buildkite dispatch or pipeline
@@ -44,7 +44,7 @@ Git reads.
 
 Before enabling its job-local helper, `pre-checkout` requires one canonical
 lowercase-DNS HTTPS host, no port/userinfo/escape/query/fragment, and the exact
-route `/v1/git/<org>/<repo>.git`. **Only `api.trunk.dev` is allowed by
+route `/v1/git/<org>/<repo>.git`. **Only `api.stam.dev` is allowed by
 default.** The plugin constructs the OIDC audience solely from that validated
 host, as `https://<host>/v1/git/buildkite`. The previous required
 `TRUNK_BUILDKITE_GIT_REMOTE` and `TRUNK_BUILDKITE_OIDC_AUDIENCE` job inputs
@@ -70,7 +70,7 @@ Change alias across revisions with only `ALLOW_TRUNK_PREVIEW=true`.
 Pin the reviewed plugin commit for the job. This is a hardcoded hostname
 syntax convention, not a proof of Vercel ownership or a user-supplied regex:
 the old `ALLOW_HOST_REGEX` setting is ignored and must be removed. By
-default (unset or `false`), only `api.trunk.dev` is allowed; other boolean
+default (unset or `false`), only `api.stam.dev` is allowed; other boolean
 values are rejected. The Preview opt-in never loosens HTTPS, URL path,
 port, userinfo, query or fragment validation.
 
@@ -106,10 +106,10 @@ On each matching HTTPS credential challenge the helper requests `buildkite-agent
 
 ## Validation and migration
 
-The canonical Git host is now `api.trunk.dev`; `app.trunk.dev` is rejected,
+The canonical Git host is `api.stam.dev`. Both `api.trunk.dev` and `app.trunk.dev` are rejected,
 even with `ALLOW_TRUNK_PREVIEW=true`. Update the pipeline Repository setting
-to `https://api.trunk.dev/v1/git/<org>/<repo>.git` when adopting this plugin
-commit. Its OIDC audience is exactly `https://api.trunk.dev/v1/git/buildkite`.
+to `https://api.stam.dev/v1/git/<org>/<repo>.git` when adopting this plugin
+commit. Its OIDC audience is exactly `https://api.stam.dev/v1/git/buildkite`.
 Explicitly opted-in Preview hosts retain their own host-derived audience.
 
 Run `./scripts/validate.sh --expected-commit <FULL_40_CHARACTER_COMMIT_SHA>` from a clean Git checkout of the exact reviewed feature commit. The validator verifies the full HEAD and a clean tracked/staged/untracked working tree **before and after** syntax/security checks, mock OIDC multiple-request checks, ambient Git-helper suppression without global-config mutation, default Production-only host and explicit boolean opt-in for the fixed Trunk Vercel Preview deployment and stable-alias shapes, malformed HTTPS-origin rejection, isolation, unchanged branch/commit inputs across candidate and landed contexts, and no-checkout behavior. Missing or incorrect SHA, an unexpected repository root, Git read failure, or a dirty checkout fails before tests. It does not substitute for a real API-created Buildkite Hosted job with normal native Git checkout at exact HEAD, a separate source-free no-checkout job, fail-closed authorization negatives, real job lifecycle cleanup and Codex/exact-head validation. Those gates must pass before publication/Trunk script retirement.

@@ -206,7 +206,7 @@ done
 # Fail closed for malformed URL shapes even when Preview is enabled. The
 # existing exact HTTPS, DNS-label and /v1/git/... route checks stay in force.
 for malformed in \
-  'https://api.trunk.dev/v1/git/acme/fixture.git' \
+  'https://api.trunk.dev.evil.example/v1/git/acme/fixture.git' \
   'https://operator@api.stam.dev/v1/git/acme/fixture.git' \
   'https://api.stam.dev:443/v1/git/acme/fixture.git' \
   'https://api..stam.dev/v1/git/acme/fixture.git' \
@@ -306,30 +306,38 @@ done
 # rewriting may turn these into candidate context. These are offline setup
 # checks, not claims that the server authorizes each fixture.
 identityRequests=0
-for branch in '_trunk/candidates/chg_abc123/r1' 'trunk/candidates/chg_abc123/r1' 'main' 'release/stable' 'refs/tags/v1.0' 'feature/customer-work' ''; do
-  for commit in aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD abc1234 ''; do
-    for mode in true false; do
-      (
-        if [[ -n "$branch" ]]; then export BUILDKITE_BRANCH="$branch"; else unset BUILDKITE_BRANCH; fi
-        if [[ -n "$commit" ]]; then export BUILDKITE_COMMIT="$commit"; else unset BUILDKITE_COMMIT; fi
-        export BUILDKITE_PLUGIN_TRUNK_GIT_AUTH_CHECKOUT="$mode" BUILDKITE_SKIP_CHECKOUT=false
-        source "$root/hooks/pre-checkout"
-        [[ "${BUILDKITE_BRANCH-}" == "$branch" && "${BUILDKITE_COMMIT-}" == "$commit" ]]
-        if [[ -z "$branch" ]]; then [[ -z "${BUILDKITE_BRANCH+x}" ]]; fi
-        if [[ -z "$commit" ]]; then [[ -z "${BUILDKITE_COMMIT+x}" ]]; fi
-        if [[ "$mode" == false ]]; then [[ "$BUILDKITE_SKIP_CHECKOUT" == true ]]; else [[ "$BUILDKITE_SKIP_CHECKOUT" == false ]]; fi
-        [[ "$TRUNK_BUILDKITE_OIDC_AUDIENCE" == "$MOCK_EXPECTED_AUDIENCE" && ! -e .git ]]
-        credential="$(printf 'protocol=https\nhost=api.stam.dev\npath=v1/git/acme/fixture.git\n\n' | git credential fill)"
-        [[ "$credential" == *'username=trunk-byo'* && "$credential" == *'password=eyJhbGciOiJSUzI1NiJ9.eyJqb2IiOiJtb2NrIn0.sigmock'* ]]
-        helper="$TRUNK_BUILDKITE_JOB_HELPER_DIR/credential-helper"
-        source "$root/hooks/pre-exit"
-        [[ ! -e "$helper" ]]
-      )
-      identityRequests=$((identityRequests + 1))
+for host in api.stam.dev api.trunk.dev; do
+  other=api.trunk.dev
+  if [[ "$host" == api.trunk.dev ]]; then other=api.stam.dev; fi
+  for branch in '_trunk/candidates/chg_abc123/r1' 'trunk/candidates/chg_abc123/r1' 'main' 'release/stable' 'refs/tags/v1.0' 'feature/customer-work' ''; do
+    for commit in aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD abc1234 ''; do
+      for mode in true false; do
+        (
+          if [[ -n "$branch" ]]; then export BUILDKITE_BRANCH="$branch"; else unset BUILDKITE_BRANCH; fi
+          if [[ -n "$commit" ]]; then export BUILDKITE_COMMIT="$commit"; else unset BUILDKITE_COMMIT; fi
+          export BUILDKITE_PLUGIN_TRUNK_GIT_AUTH_CHECKOUT="$mode" BUILDKITE_SKIP_CHECKOUT=false
+          export BUILDKITE_REPO="https://$host/v1/git/acme/fixture.git"
+          export MOCK_EXPECTED_AUDIENCE="https://$host/v1/git/buildkite"
+          export TRUNK_BUILDKITE_OIDC_AUDIENCE="https://$other/v1/git/buildkite"
+          source "$root/hooks/pre-checkout"
+          [[ "${BUILDKITE_BRANCH-}" == "$branch" && "${BUILDKITE_COMMIT-}" == "$commit" ]]
+          if [[ -z "$branch" ]]; then [[ -z "${BUILDKITE_BRANCH+x}" ]]; fi
+          if [[ -z "$commit" ]]; then [[ -z "${BUILDKITE_COMMIT+x}" ]]; fi
+          if [[ "$mode" == false ]]; then [[ "$BUILDKITE_SKIP_CHECKOUT" == true ]]; else [[ "$BUILDKITE_SKIP_CHECKOUT" == false ]]; fi
+          [[ "$TRUNK_BUILDKITE_OIDC_AUDIENCE" == "$MOCK_EXPECTED_AUDIENCE" && ! -e .git ]]
+          credential="$(printf 'protocol=https\nhost=%s\npath=v1/git/acme/fixture.git\n\n' "$host" | git credential fill)"
+          [[ "$credential" == *'username=trunk-byo'* && "$credential" == *'password=eyJhbGciOiJSUzI1NiJ9.eyJqb2IiOiJtb2NrIn0.sigmock'* ]]
+          helper="$TRUNK_BUILDKITE_JOB_HELPER_DIR/credential-helper"
+          [[ -z "$(printf 'protocol=https\nhost=%s\npath=v1/git/acme/fixture.git\n\n' "$other" | "$helper" get)" ]]
+          source "$root/hooks/pre-exit"
+          [[ ! -e "$helper" ]]
+        )
+        identityRequests=$((identityRequests + 1))
+      done
     done
   done
 done
 [[ "$(wc -l < "$CALLS")" -eq "$((10 + identityRequests))" ]]
 [[ ! -s "$AMBIENT_CALLS" ]]
 
-echo 'PASS: unchanged checkout identity without branch/ref/commit gates, api.stam.dev acceptance, api.trunk.dev and app.trunk.dev rejection, native/no-source modes, multiple Trunk repos, hardcoded Trunk Preview host families and stable 48-hex alias, default deny and strict boolean, derived audience, URL-scoped helpers, malformed hosts, credential isolation and cleanup'
+echo 'PASS: unchanged checkout identity without branch/ref/commit gates, both API hosts with separate audiences, cross-host and app.trunk.dev rejection, native/no-source modes, multiple Trunk repos, hardcoded Trunk Preview host families and stable 48-hex alias, default deny and strict boolean, derived audience, URL-scoped helpers, malformed hosts, credential isolation and cleanup'
